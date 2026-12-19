@@ -1,0 +1,483 @@
+{
+  "channels": [
+    {
+      "id": "mv6",
+      "name": "العراقية الرياضية",
+      "category": "رياضة",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://imn-live.esite-lab.com/hls/iraqia-sports-1.m3u8"
+        }
+      ],
+      "english": "Al Iraqia Sport"
+    },
+    {
+      "id": "mv20",
+      "name": "البحرين الرياضية 1",
+      "category": "رياضة",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://5c7b683162943.streamlock.net/live/ngrp:sportsone_all/playlist.m3u8"
+        }
+      ],
+      "english": "Bahrain Sports 1"
+    },
+    {
+      "id": "mv21",
+      "name": "البحرين الرياضية 2",
+      "category": "رياضة",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://5c7b683162943.streamlock.net/live/ngrp:bahrainsportstwo_all/playlist.m3u8"
+        }
+      ],
+      "english": "Bahrain Sports 2"
+    },
+    {
+      "id": "mv24",
+      "name": "الأردن الرياضية",
+      "category": "رياضة",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://jrtv-live.ercdn.net/jordansporthd/jordansporthd.m3u8"
+        }
+      ],
+      "english": "Jordan Sport"
+    },
+    {
+      "id": "mv33",
+      "name": "الكويت الرياضية",
+      "category": "رياضة",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://kwtspta.cdn.mangomolo.com/sp/smil:sp.stream.smil/chunklist.m3u8"
+        }
+      ],
+      "english": "KTV Sport"
+    },
+    {
+      "id": "mv34",
+      "name": "الكويت الرياضية بلس",
+      "category": "رياضة",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://kwtsplta.cdn.mangomolo.com/spl/smil:spl.stream.smil/chunklist.m3u8"
+        }
+      ],
+      "english": "KTV Sport Plus"
+    },
+    {
+      "id": "mv5",
+      "name": "العراقية الإخبارية",
+      "category": "أخبار",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://imn-live.esite-lab.com/hls/iraqia-news.m3u8"
+        }
+      ],
+      "english": "Al Iraqia News"
+    },
+    {
+      "id": "mv11",
+      "name": "العربية",
+      "category": "أخبار",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://live.alarabiya.net/alarabiapublish/alarabiya.smil/playlist.m3u8"
+        }
+      ],
+      "english": "Alarabiya"
+    },
+    {
+      "id": "mv14",
+      "name": "التغيير",
+      "category": "أخبار",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://jmc-live.ercdn.net/altaghier/altaghier.m3u8"
+        }
+      ],
+      "english": "Altaghier TV"
+    },
+    {
+      "id": "mv32",
+      "name": "الكويت الإخبارية",
+      "category": "أخبار",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://kwtkbta.cdn.mangomolo.com/kb/smil:kb.stream.smil/chunklist.m3u8"
+        }
+      ],
+      "english": "KTV News"
+    },
+    {
+      "id": "mv42",
+      "name": "صوت لبنان",
+      "category": "أخبار",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://svs.itworkscdn.net/vdltvlive/vdltv.smil/playlist.m3u8"
+        }
+      ],
+      "english": "Voice of Lebanon"
+    },
+    {
+      "id": "mv3",
+      "name": "برامج العربية",
+      "category": "وثائقي",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://live.alarabiya.net/alarabiapublish/aaprograms.smil/playlist.m3u8"
+        }
+      ],
+      "english": "Al Arabiya Programs"
+    },
+    {
+      "id": "mv16",
+      "name": "الشرق ديسكفري",
+      "category": "وثائقي",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://svs.itworkscdn.net/asharqdiscoverylive/asharqd.smil/playlist_dvr.m3u8"
+        }
+      ],
+      "english": "Asharq Discovery"
+    },
+    {
+      "id": "mv17",
+      "name": "الشرق الوثائقية",
+      "category": "وثائقي",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://svs.itworkscdn.net/asharqdocumentarylive/asharqdocumentary.smil/playlist_dvr.m3u8"
+        }
+      ],
+      "english": "Asharq Documentary"
+    },
+    {
+      "id": "mv26",
+      "name": "كربلاء الوثائقية",
+      "category": "وثائقي",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://ktvlive.online/stream/hls/ch3.m3u8"
+        }
+      ],
+      "english": "Karbala Documentary"
+    },
+    {
+      "id": "mv18",
+      "name": "أطفال ومواهب",
+      "category": "أطفال",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://5aafcc5de91f1.streamlock.net/atfal1.com/atfal2/playlist.m3u8"
+        }
+      ],
+      "english": "Atfal & Mawaheb TV"
+    },
+    {
+      "id": "mv27",
+      "name": "كوجي",
+      "category": "أطفال",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://5d658d7e9f562.streamlock.net/koogi.tv/koogi.smil/playlist.m3u8"
+        }
+      ],
+      "english": "Koogi TV"
+    },
+    {
+      "id": "mv30",
+      "name": "الكويت العربي",
+      "category": "ثقافة",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://kwtktvata.cdn.mangomolo.com/ktva/smil:tktva.stream.smil/chunklist.m3u8"
+        }
+      ],
+      "english": "KTV Arabe"
+    },
+    {
+      "id": "mv38",
+      "name": "عُمان الثقافية",
+      "category": "ثقافة",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://partwota.cdn.mgmlcdn.com/omcultural/smil:omcultural.stream.smil/chunklist.m3u8"
+        }
+      ],
+      "english": "Oman TV Cultural"
+    },
+    {
+      "id": "mv2",
+      "name": "العربية بزنس",
+      "category": "اقتصاد",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://live.alarabiya.net/alarabiapublish/aswaaq.smil/playlist.m3u8"
+        }
+      ],
+      "english": "Al Arabiya Business"
+    },
+    {
+      "id": "mv7",
+      "name": "الشرقية من كلباء",
+      "category": "عامة",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://svs.itworkscdn.net/kablatvlive/kabtv1.smil/playlist.m3u8"
+        }
+      ],
+      "english": "Al Sharqiya Min Kabla"
+    },
+    {
+      "id": "mv8",
+      "name": "الوسطى",
+      "category": "عامة",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://svs.itworkscdn.net/alwoustalive/alwoustatv.smil/playlist.m3u8"
+        }
+      ],
+      "english": "Al Wousta TV"
+    },
+    {
+      "id": "mv15",
+      "name": "عمّان TV",
+      "category": "عامة",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://ammantv-live.ercdn.net/ammantvhd/ammantvhd.m3u8"
+        }
+      ],
+      "english": "Amman TV"
+    },
+    {
+      "id": "mv25",
+      "name": "الأردنية",
+      "category": "عامة",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://jrtv-live.ercdn.net/jordanhd/jordanhd.m3u8"
+        }
+      ],
+      "english": "Jordan TV"
+    },
+    {
+      "id": "mv28",
+      "name": "الكويت الأولى",
+      "category": "عامة",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://kwtktv1ta.cdn.mangomolo.com/ktv1/smil:ktv1.stream.smil/chunklist.m3u8"
+        }
+      ],
+      "english": "KTV 1"
+    },
+    {
+      "id": "mv37",
+      "name": "عُمان",
+      "category": "عامة",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://partneta.cdn.mgmlcdn.com/omantv/smil:omantv.stream.smil/chunklist.m3u8"
+        }
+      ],
+      "english": "Oman TV"
+    },
+    {
+      "id": "mv39",
+      "name": "سات 7 عربي",
+      "category": "عامة",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://svs.itworkscdn.net/sat7arabiclive/sat7arabic.smil/playlist_dvr.m3u8"
+        }
+      ],
+      "english": "Sat 7 Arabic"
+    },
+    {
+      "id": "mv1",
+      "name": "أغابي",
+      "category": "دينية",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://5b622f07944df.streamlock.net/aghapy.tv/aghapy.smil/playlist.m3u8"
+        }
+      ],
+      "english": "Aghapy TV"
+    },
+    {
+      "id": "mv9",
+      "name": "الفادي",
+      "category": "دينية",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://5d658d7e9f562.streamlock.net/alfadytv.tv/alfadytv.smil/playlist.m3u8"
+        }
+      ],
+      "english": "Al-Fady TV"
+    },
+    {
+      "id": "mv10",
+      "name": "الإيمان",
+      "category": "دينية",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://svs.itworkscdn.net/alimanlive/imantv.smil/playlist.m3u8"
+        }
+      ],
+      "english": "Al-Iman TV"
+    },
+    {
+      "id": "mv12",
+      "name": "الاستقامة",
+      "category": "دينية",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://jmc-live.ercdn.net/alistiqama/alistiqama.m3u8"
+        }
+      ],
+      "english": "Alistiqama TV"
+    },
+    {
+      "id": "mv13",
+      "name": "القرآن الكريم",
+      "category": "دينية",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://ktvlive.online/stream/hls/ch1.m3u8"
+        }
+      ],
+      "english": "Alquran"
+    },
+    {
+      "id": "mv19",
+      "name": "البحرين قرآن",
+      "category": "دينية",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://5c7b683162943.streamlock.net/live/ngrp:bahrainquran_all/playlist.m3u8"
+        }
+      ],
+      "english": "Bahrain Quran"
+    },
+    {
+      "id": "mv29",
+      "name": "القرين",
+      "category": "دينية",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://kwtktvaqta.cdn.mangomolo.com/ktvaq/smil:tktvaq.stream.smil/chunklist.m3u8"
+        }
+      ],
+      "english": "KTV Al Qurain"
+    },
+    {
+      "id": "mv31",
+      "name": "إثراء",
+      "category": "دينية",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://kwtethta.cdn.mangomolo.com/eth/smil:eth.stream.smil/chunklist.m3u8"
+        }
+      ],
+      "english": "KTV Ethraa"
+    },
+    {
+      "id": "mv36",
+      "name": "لوجوس",
+      "category": "دينية",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://5a8308add0b31.streamlock.net/logoschannel.com/logostv.smil/playlist.m3u8"
+        }
+      ],
+      "english": "Logos TV"
+    },
+    {
+      "id": "mv41",
+      "name": "الشارقة 2",
+      "category": "دينية",
+      "streams": [
+        {
+          "name": "البث المباشر",
+          "url": "https://svs.itworkscdn.net/smc2live/smc2tv.smil/playlist.m3u8"
+        }
+      ],
+      "english": "Sharjah 2"
+    }
+  ],
+  "events": [],
+  "categories": [
+    {
+      "id": "0",
+      "name": "رياضة"
+    },
+    {
+      "id": "1",
+      "name": "أخبار"
+    },
+    {
+      "id": "2",
+      "name": "وثائقي"
+    },
+    {
+      "id": "3",
+      "name": "أطفال"
+    },
+    {
+      "id": "4",
+      "name": "ثقافة"
+    },
+    {
+      "id": "5",
+      "name": "اقتصاد"
+    },
+    {
+      "id": "6",
+      "name": "عامة"
+    },
+    {
+      "id": "7",
+      "name": "دينية"
+    }
+  ]
+}
