@@ -1,5 +1,0 @@
-server/generated/
-server/palma/client.mjs
-server/palma/iron.mjs
-server/tdm-link.js
-.env*
