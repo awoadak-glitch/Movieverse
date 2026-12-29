@@ -1,10 +1,11 @@
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {extname} from 'node:path';
+import session from '../api/session.js';
 import catalog from '../api/catalog.js';
 import resolve from '../api/resolve.js';
 import media from '../api/media.js';
-const handlers=new Map(Object.entries({'/api/catalog':catalog,'/api/resolve':resolve,'/api/media':media}));
+const handlers=new Map(Object.entries({'/api/session':session,'/api/catalog':catalog,'/api/resolve':resolve,'/api/media':media}));
 const mime={'.html':'text/html','.js':'text/javascript','.json':'application/json','.webmanifest':'application/manifest+json','.css':'text/css','.ttf':'font/ttf','.png':'image/png'};
 const port=Number(process.env.PORT||3198);
 createServer(async(req,res)=>{

@@ -1,52 +1,35 @@
 import { readFileSync } from 'node:fs';
 import { params, json, fail, fetchJSON, SourceError } from '../server/http.js';
-import {PalmaClient, PalmaAPIError, APP_PROFILE} from '../server/palma/client.mjs';
+import {browser,origin,publicData} from '../server/web-session.mjs';
 import {normalizeImages} from '../server/palma/images.mjs';
 
 const contract = JSON.parse(readFileSync(new URL('../server/contracts.json', import.meta.url)));
 const routes = new Set(contract.routes.map(r => r.route).filter(r => !/check-update|app\//.test(r)));
 const allowedQueries = new Set([...contract.routes.flatMap(r => r.query), 'type', 'q', 'index', 'page', 'limit', 'resolve']);
 const cache = new Map();
-let palmaClient, palmaConfig;
-function getPalmaClient(){
-  if(!process.env.PALMA_API_BASE)throw new SourceError('لم يُربط خادم مكتبة Movieverse بعد.',503,'LIBRARY_NOT_CONFIGURED');
-  const config=JSON.stringify([process.env.PALMA_API_BASE,process.env.PALMA_CERT_SHA256,process.env.PALMA_APP_VERSION]);
-  if(!palmaClient||palmaConfig!==config){
-    palmaClient=new PalmaClient({base:process.env.PALMA_API_BASE,profile:{...APP_PROFILE,certificate_sha256:process.env.PALMA_CERT_SHA256||APP_PROFILE.certificate_sha256,version_code:process.env.PALMA_APP_VERSION||APP_PROFILE.version_code}});
-    palmaConfig=config;
-  }
-  return palmaClient;
+for(const field of ['device_id','app_version','platform','version_code'])allowedQueries.delete(field);
+export async function resolvePalmaLink(selection,web){
+  const result=await web('api/v3/resolve.php',{},selection);
+  return result.data||result;
 }
-export async function resolvePalmaLink(selection){
-  try{return (await getPalmaClient().resolveLink(selection)).body.data;}
-  catch(error){if(error instanceof PalmaAPIError)throw new SourceError('تعذر تجهيز رابط التشغيل من المصدر. أعد المحاولة.',error.status===404?404:502,error.code);throw error;}
-}
-export async function catalogue(provider, route, query = {}) {
-  if (!validateRoute(provider, route)) throw new SourceError('مسار محتوى غير صالح.', 400);
-  const filtered = Object.fromEntries(Object.entries(query).filter(([key,value]) => allowedQueries.has(key) && value != null && String(value).length <= 500));
-  if (provider === 'palma') {
-    getPalmaClient();
-    try {
-      const result=(await palmaClient.get(route, filtered)).body;
-      if(result?.update_required||result?.data?.update_required)throw new SourceError('يتطلب المصدر تحديث بروتوكول التشغيل. لم يتم تشغيل الرابط البديل.',503,'SOURCE_PROTOCOL_UPDATE_REQUIRED');
-      if ((route==='api/v2/home.php' || /show\.php$/.test(route)) && Array.isArray(result.data) && !result.data.length) {
-        throw new SourceError('لم يُرجع مصدر movieverse بيانات لهذا الاتصال. أعد المحاولة لاحقًا.',502,'PALMA_EMPTY_RESPONSE');
-      }
-      return normalizeImages(result, process.env.PALMA_IMAGE_BASE || palmaClient.base.href);
-    }
-    catch (error) {
-      if (error instanceof PalmaAPIError) throw new SourceError(error.status===404?'المحتوى غير متاح حاليًا.':'تعذر تحديث محتوى movieverse. أعد المحاولة.',error.status===404?404:502,error.code);
-      throw error;
-    }
+export async function catalogue(provider,route,query={},web) {
+  if(!validateRoute(provider,route))throw new SourceError('مسار محتوى غير صالح.',400);
+  const filtered=Object.fromEntries(Object.entries(query).filter(([key,value])=>allowedQueries.has(key)&&value!=null&&String(value).length<=500));
+  if(provider==='palma'){
+    const result=await web(route,filtered);
+    if(result.update_required||result.data?.update_required)throw new SourceError('يتطلب المصدر تحديثًا لدعم الويب.',503,'SOURCE_PROTOCOL_UPDATE_REQUIRED');
+    if((route==='api/v2/home.php'||/show\.php$/.test(route))&&Array.isArray(result.data)&&!result.data.length)throw new SourceError('لم تُرجع المكتبة بيانات حاليًا.',502,'PALMA_EMPTY_RESPONSE');
+    return normalizeImages(result,process.env.PALMA_IMAGE_BASE||origin().href);
   }
-  const base = provider === 'witcher' ? (process.env.ANIME_API_BASE || 'https://awr-stream-web.vercel.app/api/') : provider === 'drama' ? (process.env.DRAMA_API_BASE || 'https://dwapp.arabypros.com/api/') : (process.env.PALMA_API_BASE || 'https://unconfigured.invalid/');
-  if (provider === 'drama' && !process.env.DRAMA_API_SUFFIX) throw new SourceError('مصدر عالم الدراما غير متصل حاليًا.', 503, 'SOURCE_NOT_CONFIGURED');
-  const url = new URL(route + (provider === 'drama' ? process.env.DRAMA_API_SUFFIX : ''), base);
-  for (const [key,value] of Object.entries(filtered)) url.searchParams.set(key,String(value));
+  if(provider==='drama'&&!(process.env.DRAMA_API_BASE&&process.env.DRAMA_API_SUFFIX))throw new SourceError('مصدر عالم الدراما غير متصل حاليًا.',503,'SOURCE_NOT_CONFIGURED');
+  const base=new URL(provider==='witcher'?(process.env.ANIME_API_BASE||'https://awr-stream-web.vercel.app/api/'):process.env.DRAMA_API_BASE);
+  const url=new URL(route+(provider==='drama'?process.env.DRAMA_API_SUFFIX:''),base);
+  if(base.protocol!=='https:'||url.origin!==base.origin||url.username||url.password)throw new SourceError('إعدادات المصدر غير صالحة.',503);
+  for(const [key,value] of Object.entries(filtered))url.searchParams.set(key,String(value));
   return fetchJSON(url);
 }
 export function validateRoute(provider, route) {
-  if (route.length > 1500 || route.includes('..') || /[\r\n\\]/.test(route)) return false;
+  if (typeof route!=='string'||/[?#]|%(?:2f|5c|00|23|3f|25)/i.test(route)||route.length > 1500 || route.includes('..') || /[\r\n\\]/.test(route)) return false;
   try { if(route.split('/').some(s => ['.','..'].includes(decodeURIComponent(s)))) return false; } catch { return false; }
   if (provider === 'palma') return routes.has(route);
   if (provider === 'witcher') return /^(home|news|search|catalog|anime\/[^/?]+(?:\/episodes(?:\/[^/?]+\/servers)?)?)$/.test(route);
@@ -58,10 +41,23 @@ export default async function handler(req, res) {
   try {
     const p = params(req), provider = p.get('provider') || 'palma', route = p.get('route') || 'api/v2/home.php';
     if (!validateRoute(provider, route)) throw new SourceError('مسار محتوى غير صالح.', 400);
-    const key = p.toString(), hit = cache.get(key), live = /watch_links|download_links|servers|matches|show\.php/.test(route);
+    const key = p.toString(), hit = cache.get(key), live = provider!=='witcher'||/watch_links|download_links|servers|matches|show\.php/.test(route);
+    const query=Object.fromEntries(p);delete query.resolve;
     let data;
     if (!live && hit && hit.time > Date.now() - 45000) data = hit.data;
-    else { data = await catalogue(provider,route,Object.fromEntries(p)); if (!live) { if(cache.size > 80) cache.clear(); cache.set(key,{ time:Date.now(),data }); } }
+    else {
+      const value=await catalogue(provider,route,query,provider==='palma'?browser(req,res):null);
+      data=publicData(value);
+      if(provider==='witcher'&&route==='home'&&Array.isArray(value.news)){
+        data.news.forEach((entry,i)=>{
+          try{
+            const u=new URL(value.news[i].url);
+            if(u.protocol==='https:'&&!u.username&&!u.password){u.search='';entry.url=u.href}
+          }catch{}
+        });
+      }
+      if(!live){if(cache.size>80)cache.clear();cache.set(key,{time:Date.now(),data})}
+    }
     json(res,200,data);
   } catch (error) { fail(res,error); }
 }

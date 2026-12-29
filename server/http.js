@@ -5,7 +5,7 @@ import http from 'node:http';
 import https from 'node:https';
 import { Readable } from 'node:stream';
 import {readFileSync} from 'node:fs';
-import {SESSION_ORIGIN,bindSourceSession,mediaHeadersForURL} from './source-session.js';
+import {mediaHeadersForURL} from './source-session.js';
 
 export class SourceError extends Error {
   constructor(message, status = 502, code = 'SOURCE_ERROR') { super(message); this.status = status; this.code = code; }
@@ -35,7 +35,7 @@ export async function readLimited(response, limit = 8 * 1024 * 1024) {
   return Buffer.concat(parts).toString('utf8');
 }
 export async function fetchJSON(url, headers = {}, signal) {
-  const response = await fetch(url, { headers: { Accept: 'application/json', 'User-Agent': 'PALMA-VISION-Web/1.1.7', ...headers }, signal: signal || AbortSignal.timeout(24000), redirect: 'manual' });
+  const response = await fetch(url, { headers: { Accept: 'application/json', 'User-Agent': 'Movieverse-Web/2.4.7', ...headers }, signal: signal || AbortSignal.timeout(24000), redirect: 'manual' });
   if (response.status === 401 || response.status === 403) {
     await response.body?.cancel();
     throw new SourceError('مصدر هذا القسم لا يسمح باتصال الويب حاليًا. أعد المحاولة لاحقًا.', 403, 'SOURCE_DENIED');
@@ -43,7 +43,7 @@ export async function fetchJSON(url, headers = {}, signal) {
   if (!response.ok) { await response.body?.cancel(); throw new SourceError(`تعذر تحميل المحتوى من المصدر (${response.status}).`, response.status === 404 ? 404 : 502); }
   const text = await readLimited(response);
   let value; try { value = JSON.parse(text); } catch { throw new SourceError('أعاد المصدر صفحة غير صالحة. حاول لاحقًا.'); }
-  if (value?.error || ['error', 'failed'].includes(value?.status)) throw new SourceError(String(value.error || value.message || 'تعذر تحميل المحتوى.').slice(0, 200));
+  if (value?.error || ['error', 'failed'].includes(value?.status)) throw new SourceError('تعذر تحميل المحتوى من المصدر.');
   return value;
 }
 
@@ -61,9 +61,20 @@ export function isPrivateIP(ip) {
   const a = value.split('.').map(Number);
   return a[0] === 0 || a[0] === 10 || a[0] === 127 || a[0] >= 224 || (a[0] === 169 && a[1] === 254) || (a[0] === 172 && a[1] >= 16 && a[1] <= 31) || (a[0] === 192 && a[1] === 168) || (a[0] === 100 && a[1] >= 64 && a[1] <= 127) || (a[0] === 198 && [18,19].includes(a[1]));
 }
-export async function publicURL(raw) {
+// Only the authenticated channel resolver and its encrypted media tickets can
+// opt into alternate HTTP streaming ports. Never take this from a query string.
+const channelPorts = new Set([
+  '2052','2053','2082','2083','2086','2087','2095','2096',
+  '8000','8001','8080','8081','8088','8090','8443','8880','8888','9000','9090','9443','25461','25463'
+]);
+export async function publicURL(raw, {channel=false} = {}) {
   let url; try { url = new URL(raw); } catch { throw new SourceError('رابط السيرفر غير صالح.', 400, 'INVALID_URL'); }
-  if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || (url.port && !['80', '443'].includes(url.port))) throw new SourceError('رابط السيرفر غير مدعوم.', 400, 'INVALID_URL');
+  if (url.username || url.password) throw new SourceError('لا يمكن فتح رابط يتضمّن بيانات دخول.', 400, 'INVALID_URL');
+  if (!['https:', 'http:'].includes(url.protocol)) throw new SourceError('نوع رابط البث غير مدعوم. اختر سيرفرًا آخر.', 400, 'UNSUPPORTED_PROTOCOL');
+  if (url.port && !['80','443'].includes(url.port) && !(channel && channelPorts.has(url.port))) {
+    if (channel) throw new SourceError('منفذ بث القناة '+url.port+' غير مدعوم. اختر سيرفرًا آخر.', 400, 'UNSUPPORTED_CHANNEL_PORT');
+    throw new SourceError('رابط السيرفر غير مدعوم.', 400, 'INVALID_URL');
+  }
   const host = url.hostname.replace(/^\[|\]$/g, '');
   const addresses = net.isIP(host) ? [{ address: host }] : await dns.lookup(host, { all: true });
   if (!addresses.length || addresses.some(x => isPrivateIP(x.address))) throw new SourceError('عنوان السيرفر غير مدعوم.', 400, 'INVALID_URL');
@@ -87,14 +98,15 @@ function pinnedFetch(url, options = {}) {
   });
 }
 export async function fetchPublic(raw, options = {}) {
-  let url = await publicURL(raw);
+  const policy = {channel:options.channel === true};
+  let url = await publicURL(raw,policy);
   for (let i = 0; i < 5; i++) {
     const scoped=mediaHeadersForURL(url.href,options.headers);
     const response = await pinnedFetch(url, { ...options, headers:Object.fromEntries(Object.entries(scoped)), signal: options.signal || AbortSignal.timeout(55000) });
     if ([301,302,303,307,308].includes(response.status)) {
       const location = response.headers.get('location'); await response.body?.cancel();
       if (!location) throw new SourceError('لم يرسل السيرفر رابطًا صالحًا.');
-      const next = await publicURL(new URL(location, url).href);
+      const next = await publicURL(new URL(location, url).href,policy);
       options={...options,headers:mediaHeadersForURL(next.href,scoped)};
       url = next; continue;
     }
@@ -104,7 +116,7 @@ export async function fetchPublic(raw, options = {}) {
 }
 const devSecret = crypto.randomBytes(32).toString('hex');
 let deploymentSecret;
-function secret() {
+export function secret() {
   if (process.env.MEDIA_TICKET_SECRET) return process.env.MEDIA_TICKET_SECRET;
   if (!deploymentSecret) {
     try {
@@ -118,7 +130,9 @@ function secret() {
 }
 export function ticket(url, headers = {}, options = {}) {
   headers=mediaHeadersForURL(url,headers);
-  const data=JSON.stringify({u:url,h:headers,...(headers[SESSION_ORIGIN]?{o:headers[SESSION_ORIGIN]}:{}),...(options.variables?{v:options.variables}:{}),e:Date.now()+8*3600*1000});
+  // Do not extend channel permissions to unrelated hosts embedded in a playlist.
+  const sameChannel = options.channelHost && new URL(url).hostname === options.channelHost;
+  const data=JSON.stringify({u:url,h:headers,...(sameChannel?{c:1}:{}),...(options.height?{height:options.height}:{}),...(options.variables?{v:options.variables}:{}),e:Date.now()+8*3600*1000});
   // The playback credential must not be readable from a media URL or manifest.
   const nonce=crypto.randomBytes(12),cipher=crypto.createCipheriv('aes-256-gcm',crypto.createHash('sha256').update(secret()).digest(),nonce);
   const encrypted=Buffer.concat([cipher.update(data,'utf8'),cipher.final()]);
@@ -136,15 +150,9 @@ export function unticket(raw) {
       payload=JSON.parse(Buffer.concat([decipher.update(data),decipher.final()]).toString('utf8'));
     }catch{throw new SourceError('رابط المشاهدة غير صالح.',400);}
     if(payload.e<Date.now())throw new SourceError('انتهت صلاحية رابط المشاهدة. اختر السيرفر مرة أخرى.',410);
-    payload.h=mediaHeadersForURL(payload.u,bindSourceSession(payload.h,payload.o,payload.h?.Cookie));
+    payload.h=mediaHeadersForURL(payload.u,payload.h);
     return payload;
   }
-  const [data, sig] = raw.split('.');
-  const expected = crypto.createHmac('sha256', secret()).update(data || '').digest('base64url');
-  if (!sig || sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) throw new SourceError('رابط المشاهدة غير صالح.', 400);
-  let payload; try { payload = JSON.parse(Buffer.from(data, 'base64url')); } catch { throw new SourceError('رابط المشاهدة غير صالح.', 400); }
-  if (payload.e < Date.now()) throw new SourceError('انتهت صلاحية رابط المشاهدة. اختر السيرفر مرة أخرى.', 410);
-  payload.h=mediaHeadersForURL(payload.u,payload.h);
-  return payload;
+  throw new SourceError('رابط المشاهدة غير صالح.',400);
 }
 export const mediaURL = (url, headers = {}, options = {}) => `/api/media?t=${encodeURIComponent(ticket(url, headers, options))}`;
