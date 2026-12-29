@@ -1,6 +1,6 @@
 import {createHash,createHmac,createDecipheriv,createPrivateKey,createPublicKey,generateKeyPairSync,randomUUID,randomBytes,sign} from 'node:crypto';
 import {requestHeaders} from './iron.mjs';
-import {DEFAULT_BASE,DEFAULT_POSTER_BASE,httpsOrigin} from './domains.mjs';
+import {DEFAULT_BASE,DEFAULT_POSTER_BASE,httpsOrigin,discoverDomains} from './domains.mjs';
 export {DEFAULT_BASE,DEFAULT_POSTER_BASE};
 export const APP_PROFILE=Object.freeze({package_name:'com.drama.mp4',certificate_sha256:'6e2fcda8631eb49ebcba4ca8ef4c597abe84654c7d3e8096db32bdd21ecf763f',version_code:'19',version_name:'1.1.7'});
 export const V3_ROUTES=Object.freeze({
@@ -41,7 +41,7 @@ export class PalmaClient{
       this.state=(await this.store?.load())||{};const existing=this.state.identity;
       try{if(existing?.private_key&&existing?.device_id){const key=createPrivateKey(existing.private_key),pub=createPublicKey(key);if(key.asymmetricKeyDetails?.namedCurve!=='prime256v1')throw Error();const keyId=sha(pub.export({type:'spki',format:'der'}));if(existing.key_id&&existing.key_id!==keyId)throw Error();this.identity={...existing,key_id:keyId,public_key:pub.export({type:'spki',format:'pem'})};}}catch{}
       if(!this.identity){const {privateKey,publicKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});this.identity={device_id:randomUUID(),private_key:privateKey.export({type:'pkcs8',format:'pem'}),public_key:publicKey.export({type:'spki',format:'pem'}),key_id:sha(publicKey.export({type:'spki',format:'der'}))};}
-
+      if(!this.fixedBase){const domains=await discoverDomains(this.fetch,this.state.domains);this.state.domains=domains;this.origins=domains.origins;this.base=new URL(this.origins[0]);this.posterBase=domains.poster;}
       await this.save();this.initialized=true;
     })().finally(()=>{this.initializing=null;});return this.initializing;
   }

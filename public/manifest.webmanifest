@@ -7,28 +7,13 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#070b14",
-  "theme_color": "#070b14",
+  "background_color": "#0c1422",
+  "theme_color": "#0c1422",
   "icons": [
     {
       "src": "/assets/movieverse.png",
       "sizes": "384x384",
       "type": "image/png"
-    }
-  ],
-  "id": "/",
-  "shortcuts": [
-    {
-      "name": "البحث",
-      "url": "/#/search"
-    },
-    {
-      "name": "القنوات المفتوحة",
-      "url": "/#/live"
-    },
-    {
-      "name": "المفضلة",
-      "url": "/#/favorites"
     }
   ]
 }

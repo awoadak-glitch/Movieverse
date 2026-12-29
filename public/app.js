@@ -1,9 +1,11 @@
 import {icon,esc,first,arabic,list,data,safeURL,card,keyOf,playbackKey,link,detailLink,api,readStore,writeStore,favorite,toggleFavorite,progressFor,timeText,toast,modal} from './lib.js';
 import {resolveServer} from './player.js';
-import {closePlayer} from './playback.js';
+import {PLAYER_OPTIONS} from './external-player.js';
+import {renderDesktopDownloads} from './desktop-downloads.js';
+import {renderDesktopUpdates,reportDesktopReady} from './desktop-updates.js';
 import {mainNavigation,drawerNavigation,navigationState} from './navigation.js';
 import {sectionKind,orderedSections,sectionQuery} from './palma-content.js';
-import {matchGroups,matchChannel,people,artwork,channelStreams} from './content-details.js';
+import {matchGroups,matchChannel,people,artwork} from './content-details.js';
 
 const main=document.getElementById('main'),seeds=new Map();
 let controller=new AbortController(),generation=0,heroTimer,searchTimer,actions=new Map(),actionId=0,activeView='home';
@@ -19,7 +21,7 @@ function action(fn){const id=String(++actionId);actions.set(id,fn);return id;}
 function button(text,fn,cls='btn',ico=''){return `<button class="${cls}" data-action="${action(fn)}">${ico?icon(ico):''}${esc(text)}</button>`;}
 function heading(title,subtitle='',trailing=''){return `<div class="page-heading"><div><h1>${esc(title)}</h1>${subtitle?`<p>${esc(subtitle)}</p>`:''}</div>${trailing?`<div class="trailing">${trailing}</div>`:''}</div>`;}
 function empty(text='لا توجد نتائج متاحة حالياً.'){return `<div class="state"><div class="state-icon">${icon('folder')}</div><p>${esc(text)}</p></div>`;}
-function errorState(error,retry,extras=false){return `<div class="state"><div class="state-icon">${icon('error')}</div><h3>${['LIBRARY_NOT_CONFIGURED','SOURCE_NOT_CONFIGURED'].includes(error.code)?'هذا القسم غير متصل بعد':'تعذر تحميل المحتوى'}</h3><p>${esc(error.message||error)}</p>${['LIBRARY_NOT_CONFIGURED','SOURCE_NOT_CONFIGURED'].includes(error.code)?'<a class="btn primary" href="#/anime">الأنمي</a> <a class="btn outline" href="#/live">القنوات المفتوحة</a>':button('إعادة المحاولة',retry,'btn primary','refresh')}${extras?`<a class="btn outline" href="${link('world')}">${icon('world')} عالم المصادر</a>`:''}</div>`;}
+function errorState(error,retry,extras=false){return `<div class="state"><div class="state-icon">${icon('error')}</div><h3>تعذر تحميل المحتوى</h3><p>${esc(error.message||error)}</p>${button('إعادة المحاولة',retry,'btn primary','refresh')}${extras?`<a class="btn outline" href="${link('world')}">${icon('world')} عالم المصادر</a>`:''}</div>`;}
 function skeleton(){return `<div class="skeleton hero"></div><div class="rail">${Array.from({length:7},()=>'<div class="skeleton card"></div>').join('')}</div>`;}
 function storeSeed(item){if(item){if(item.provider==='witcher'&&activeView==='anime')item.area='main';seeds.set(keyOf(item),item);if(seeds.size>1200)seeds.delete(seeds.keys().next().value);}}
 function badgeText(item){if(item.provider==='witcher')return item.type||'أنمي';return ({series:'مسلسل',episode:'حلقة',movie:'فيلم',anime:'أنمي',channel:'قناة',wrestling:'مصارعة',actor:'ممثل',collection:'سلسلة أفلام'})[item.kind]||item.content_type||'';}
@@ -42,83 +44,26 @@ function spotlightSection(title,items,kind,hideTitle=false){
   const cards=items.map(raw=>{const item=card(raw,'palma',kind);if(!item?.id)return '';storeSeed(item);return `<a class="spotlight-card" href="${detailLink(item)}">${img(item.cover,item.title)}<div class="spotlight-caption">${raw.logo_image?img(raw.logo_image,item.title,'spotlight-logo'):''}${!Number(raw.hide_title)?`<h3 dir="auto">${esc(item.title)}</h3>`:''}<span>${icon('play')} التفاصيل والمشاهدة</span></div></a>`;}).join('');
   return cards?`<section class="section">${hideTitle?'':`<div class="section-head"><h2>${esc(title)}</h2></div>`}<div class="spotlight-rail">${cards}</div></section>`:'';
 }
-function tagList(item){
- return (Array.isArray(item.tags)?item.tags:typeof item.tags==='string'?item.tags.split(/[,،]/):[]).map(x=>typeof x==='string'?x:first(x,'name_ar','name','title')).filter(Boolean);
-}
-function tags(item){return `<div class="chips">${tagList(item).slice(0,6).map(t=>`<span class="badge">${esc(t)}</span>`).join('')}</div>`;}
-function heroFrame(item){
-  const genre=tagList(item).slice(0,3);
-  const meta=[badgeText(item),item.year,...genre].filter(Boolean);
-  const saved=favorite(item);
-  return `<img class="cinema-art" fetchpriority="high" src="${esc(safeURL(item.cover)||safeURL(item.poster)||'/assets/movieverse.png')}" data-poster="${esc(safeURL(item.poster))}" alt="" referrerpolicy="no-referrer">
-  <div class="cinema-copy">
-    <div class="eyebrow"><i></i> ${item.provider==='witcher'?'مختارات الأنمي':'مختارات اليوم'}</div>
-    <h1 dir="auto">${esc(item.title)}</h1>
-    <div class="facts">${item.rating?`<strong dir="ltr">★ ${esc(item.rating)}</strong>`:''}${meta.map(x=>`<span>${esc(x)}</span>`).join('')}</div>
-    ${item.story?`<p>${esc(item.story)}</p>`:''}
-    <div class="feature-actions"><a class="watch-btn" href="${detailLink(item)}">${icon('play')} شاهد الآن</a><button class="save-btn" aria-label="${saved?'إزالة من المفضلة':'إضافة إلى المفضلة'}" aria-pressed="${saved}">${icon('heart')}</button></div>
-  </div>`;
-}
-function hero(items){
-  items=items.filter(Boolean);
-  if(!items.length)return '';
-  items.forEach(storeSeed);
-  return `<section class="cinema" aria-label="مختارات" data-hero>
-  <div class="cinema-frame">${heroFrame(items[0])}</div>
-  ${items.length<2?'':`<div class="cinema-control"><button aria-label="السابق" data-prev>${icon('back')}</button><div class="cinema-dots">${items.map((item,i)=>`<button data-slide="${i}" aria-label="${esc(item.title)}" aria-pressed="${i===0}"></button>`).join('')}</div><button aria-label="التالي" data-next>${icon('forward')}</button></div>`}
-  </section>`;
-}
-function bindHero(items){
-  items=items.filter(Boolean);
-  clearInterval(heroTimer);
-  const el=document.querySelector('[data-hero]');if(!el)return;
-  let index=0,swipe=null;
-  const swap=n=>{
-    index=(n+items.length)%items.length;
-    el.querySelector('.cinema-frame').innerHTML=heroFrame(items[index]);
-    el.querySelectorAll('[data-slide]').forEach((b,i)=>b.setAttribute('aria-pressed',String(index===i)));
-  };
-  el.onclick=e=>{
-    const b=e.target.closest('button');if(!b)return;
-    clearInterval(heroTimer);
-    if(b.matches('.save-btn')){
-      const saved=toggleFavorite(items[index]);
-      b.setAttribute('aria-pressed',String(saved));
-      b.setAttribute('aria-label',saved?'إزالة من المفضلة':'إضافة إلى المفضلة');
-      toast(saved?'أضيف إلى المفضلة':'أزيل من المفضلة');
-    }else swap(b.hasAttribute('data-slide')?Number(b.dataset.slide):index+(b.hasAttribute('data-next')?1:-1));
-  };
-  if(items.length<2)return;
-  el.addEventListener('touchstart',e=>{swipe=e.touches[0]},{passive:true});
-  el.addEventListener('touchend',e=>{
-    if(!swipe)return;
-    const t=e.changedTouches[0],dx=t.clientX-swipe.clientX,dy=t.clientY-swipe.clientY;swipe=null;
-    if(Math.abs(dx)>Math.max(60,Math.abs(dy)*1.7)){clearInterval(heroTimer);swap(index+(dx>0?1:-1))}
-  },{passive:true});
-  if(readStore('auto-banner',true)&&!matchMedia('(prefers-reduced-motion:reduce)').matches)
-    heroTimer=setInterval(()=>{if(!document.hidden&&!swipe&&!el.matches(':focus-within')&&!el.matches(':hover')&&!document.querySelector('dialog[open]'))swap(index+1)},9500);
-}
+function tags(item){const names=(item.tags||[]).map(x=>typeof x==='string'?x:first(x,'name_ar','name','title')).filter(Boolean);return `<div class="chips">${names.slice(0,6).map(t=>`<span class="badge">${esc(t)}</span>`).join('')}</div>`;}
+function hero(items){items=items.filter(Boolean);if(!items.length)return '';items.forEach(storeSeed);const item=items[0];return `<section class="hero" data-hero><img class="hero-cover" fetchpriority="high" src="${esc(safeURL(item.cover)||safeURL(item.poster)||'/assets/movieverse.png')}" alt="${esc(item.title)}" referrerpolicy="no-referrer"><div class="hero-content"><img class="hero-poster" src="${esc(safeURL(item.poster)||'/assets/movieverse.png')}" alt="" referrerpolicy="no-referrer"><div class="hero-info"><span class="hero-tag">${esc(badgeText(item))} · movieverse</span><h1 dir="auto">${esc(item.title)}</h1>${tags(item)}<div class="card-meta">${item.rating?'★ '+esc(item.rating)+' · ':''}${esc(item.year)}</div><a class="btn primary hero-open" href="${detailLink(item)}">${icon('play')} التفاصيل والمشاهدة</a></div></div><div class="hero-dots">${items.map((_,i)=>`<button class="${i===0?'active':''}" aria-label="عرض ${i+1}" data-hero-index="${i}"></button>`).join('')}</div><button class="hero-nav prev" aria-label="السابق">${icon('back')}</button><button class="hero-nav next" aria-label="التالي">${icon('forward')}</button></section>`;}
+function bindHero(items){items=items.filter(Boolean);clearInterval(heroTimer);const el=document.querySelector('[data-hero]');if(!el||items.length<2)return;let index=0;const swap=i=>{index=(i+items.length)%items.length;const item=items[index];el.querySelector('.hero-cover').style.objectFit='cover';el.querySelector('.hero-cover').src=safeURL(item.cover)||safeURL(item.poster)||'/assets/movieverse.png';el.querySelector('.hero-cover').alt=item.title;el.querySelector('.hero-poster').src=safeURL(item.poster)||'/assets/movieverse.png';el.querySelector('.hero-info').innerHTML=`<span class="hero-tag">${esc(badgeText(item))} · movieverse</span><h1 dir="auto">${esc(item.title)}</h1>${tags(item)}<div class="card-meta">${item.rating?'★ '+esc(item.rating)+' · ':''}${esc(item.year)}</div><a class="btn primary" href="${detailLink(item)}">${icon('play')} التفاصيل والمشاهدة</a>`;el.querySelectorAll('[data-hero-index]').forEach((b,n)=>b.classList.toggle('active',n===index));};el.querySelectorAll('[data-hero-index]').forEach(b=>b.onclick=()=>swap(+b.dataset.heroIndex));el.querySelector('.prev').onclick=()=>swap(index-1);el.querySelector('.next').onclick=()=>swap(index+1);if(readStore('auto-banner',true)&&!matchMedia('(prefers-reduced-motion:reduce)').matches)heroTimer=setInterval(()=>{if(!document.hidden&&!document.querySelector('dialog[open]'))swap(index+1);},7000);}
+function worldTabs(){return '';}
 function animeNavigation(mainArea=false){
   const view=mainArea?'anime':'world', area=mainArea?'main':'world';
   return `<nav class="source-shortcuts" aria-label="قوائم الأنمي">${[['series_name_asc','كل الأنمي'],['series_date_created','أحدث الأعمال'],['series_fav_count_desc','الأكثر شهرة'],['best_mal_ranked','الأفضل عالمياً'],['all_animation','الأنميشن']].map(([index,title])=>`<a class="chip" href="${link(view,{index})}">${title}</a>`).join('')}<a class="chip" href="${link('favorites',{area,source:'witcher'})}">المفضلة</a><a class="chip" href="${link('history',{area,source:'witcher'})}">السجل</a><a class="chip" href="${link('news',{area})}">الأخبار</a></nav>`;
 }
 function shell(view){
-  const p=new URLSearchParams(location.hash.split('?')[1]);
-  const nav=navigationState(view,p),world=nav.world;
+  const p=new URLSearchParams(location.hash.split('?')[1]),nav=navigationState(view,p),world=nav.world;
   document.body.dataset.area=world?'world':'main';document.body.dataset.view=view;
-  document.getElementById('header').innerHTML=`<button class="icon-btn menu-button" id="open-menu" aria-label="القائمة" aria-controls="sidebar" aria-expanded="false">${icon('menu')}</button>
-  <a class="mv-name" href="#/home" dir="ltr"><img src="/assets/movieverse.png" alt="">movieverse</a>
-  <div class="top-actions"><a class="icon-btn" href="#/search" aria-label="البحث">${icon('search')}</a><a class="icon-btn fav-short" href="#/favorites" aria-label="المفضلة">${icon('heart')}</a><a class="icon-btn" href="#/settings" aria-label="الإعدادات">${icon('settings')}</a></div>`;
-  const menu=[...drawerNavigation.filter(([v])=>!['share','settings','request'].includes(v)),['history','سجل المشاهدة','clock'],['downloads','التنزيلات','download'],['collections','سلاسل الأفلام','folder'],['actors','الممثلون','people'],['live','القنوات المفتوحة','channel'],['world','عالم المصادر','world'],['settings','الإعدادات','settings']];
-  document.getElementById('sidebar').innerHTML=`<a class="drawer-logo" href="#/home"><img src="/assets/movieverse.png" alt=""><span dir="ltr">movieverse</span></a><div class="nav-divider"></div><nav>${menu.map(([v,t,i],index)=>`${[7,11,15].includes(index)?'<div class="nav-divider"></div>':''}<a class="nav-item ${nav.active===v?'active':''}" href="${link(v)}">${icon(i)}<span>${t}</span></a>`).join('')}${button('تثبيت الموقع',install,'nav-item','download')}${button('مشاركة الموقع',shareApp,'nav-item','share')}</nav><button class="drawer-close icon-btn" aria-label="إغلاق القائمة">${icon('close')}</button>`;
-  const bottom=document.getElementById('bottom-nav');
-  const tabs=world?nav.tabs:[...['home','movies','series','anime','channels','matches','world','favorites','search'].map(key=>mainTabs.find(t=>t[0]===key))];
-  bottom.classList.toggle('world-bottom',world);
-  bottom.innerHTML=tabs.map(([v,t,i])=>{
-    const active=(view==='live'?'channels':nav.active)===v;
-    return `<a data-key="${v}" href="#/${v}" class="${active?'active':''}" ${active?'aria-current="page"':''}>${icon(i)}<span>${t}</span></a>`;
-  }).join('');
-  document.getElementById('open-menu').onclick=()=>drawer(true);
+  const title=view==='live'?'القنوات المفتوحة':world?(p.get('tab')==='series'?'المسلسلات':p.get('tab')==='movies'?'الأفلام':p.get('tab')==='channels'?'القنوات':view==='world'?'عالم الأنمي':labels[view]||'الأنمي'):view==='home'?'':labels[view]||'movieverse';
+  const searchHref=link('search',{source:world?'witcher':'all',area:world?'world':'main'});
+  document.getElementById('header').innerHTML=`${world?`<a class="icon-btn" href="${link('home')}" aria-label="العودة إلى movieverse">${icon('back')}</a>`:`<button class="icon-btn menu-button" id="open-menu" aria-label="القائمة" aria-controls="sidebar" aria-expanded="false">${icon('menu')}</button>`}<strong class="appbar-title">${view==='home'&&!world?'<span class="mv-name" dir="ltr"><img src="/assets/movieverse.png" alt="">movieverse</span>':esc(title)}</strong><div class="top-actions"><a class="icon-btn" href="#/live" aria-label="القنوات المفتوحة">${icon("channel")}</a>${world||view!=='home'?`<a class="icon-btn" href="${searchHref}" aria-label="البحث">${icon('search')}</a>`:`<a class="icon-btn" href="${link('notifications')}" aria-label="الإشعارات">${icon('bell')}</a><a class="icon-btn" href="${link('favorites')}" aria-label="المفضلة">${icon('heart')}</a><a class="icon-btn" href="${link('settings')}" aria-label="الإعدادات">${icon('settings')}</a>`}</div>`;
+  document.getElementById('sidebar').innerHTML=`<a class="drawer-logo" href="#/home"><img src="/assets/movieverse.png" alt=""><span dir="ltr">movieverse</span></a><div class="nav-divider"></div><nav>${drawerNavigation.map(([v,t,i],index)=>`${[8,11].includes(index)?'<div class="nav-divider"></div>':''}${v==='share'?button(t,shareApp,'nav-item',i):`<a class="nav-item ${nav.active===v?'active':''}" href="${link(v)}">${icon(i)}<span>${t}</span></a>`}`).join('')}</nav><button class="drawer-close icon-btn" aria-label="إغلاق القائمة">${icon('close')}</button>`;
+  const bottom=document.getElementById('bottom-nav');bottom.classList.toggle('world-bottom',world);
+  bottom.setAttribute('aria-label',world?'تبويبات عالم المصادر':'تبويبات movieverse الرئيسية');
+  bottom.innerHTML=nav.tabs.map(([v,t,i])=>`<a href="#/${v}" class="${nav.active===v?'active':''}" ${nav.active===v?'aria-current="page"':''}>${icon(i)}<span>${t}</span></a>`).join('');
+  requestAnimationFrame(()=>bottom.querySelector('[aria-current]')?.scrollIntoView({block:'nearest',inline:'nearest'}));
+  document.getElementById('open-menu')?.addEventListener('click',()=>drawer(true));
   document.querySelector('.drawer-close').onclick=()=>drawer(false);
 }
 function drawer(open){const sidebar=document.getElementById('sidebar');sidebar.classList.toggle('open',open);sidebar.inert=!open;document.getElementById('drawer-shade').hidden=!open;document.getElementById('open-menu')?.setAttribute('aria-expanded',String(open));document.body.classList.toggle('drawer-open',open);if(open)sidebar.querySelector('.nav-item')?.focus();}
@@ -127,7 +72,10 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')drawer(false);});
 document.getElementById('drawer-shade').onclick=()=>drawer(false);
 document.addEventListener('click',e=>{const node=e.target.closest('[data-action]');if(node){const fn=actions.get(node.dataset.action);if(fn)Promise.resolve(fn(e)).catch(err=>{if(err.name!=='AbortError')toast(err.message);});}if(e.target.closest('.nav-item,.bottom-nav a,.drawer-brand'))drawer(false);});
 document.addEventListener('error',e=>{if(e.target.tagName==='IMG'&&!e.target.src.endsWith('/assets/movieverse.png')){
- if(e.target.dataset.poster&&e.target.src!==e.target.dataset.poster){e.target.src=e.target.dataset.poster;delete e.target.dataset.poster;return}
+ if(e.target.classList.contains('hero-cover')){
+ const poster=e.target.closest('.hero')?.querySelector('.hero-poster')?.src;
+ if(poster&&poster!==e.target.src){e.target.src=poster;return}
+ }
  e.target.src='/assets/movieverse.png';e.target.style.objectFit='contain';}},true);
 function active(token){return token===generation;}
 function page(html){main.innerHTML=`<div class="page">${html}</div>`;}
@@ -135,7 +83,6 @@ function page(html){main.innerHTML=`<div class="page">${html}</div>`;}
 async function home(token){
   page(skeleton());
   let native;
-  if(connection.libraryConfigured===false)return alternativeHome(token,Error('المكتبة الرئيسية غير متصلة بالويب حاليًا. المتاح الآن هو الأنمي والقنوات المفتوحة.'));
   try{native=data(await api('palma','api/v2/home.php',{},controller.signal));}catch(e){if(e.name==='AbortError')return;native={error:e};}
   if(!active(token))return;
   if(native.error){
@@ -145,7 +92,7 @@ async function home(token){
     }
   }else writeStore('home-cache',{data:native,updated:Date.now()});
   const heroes=list(native.banners).map(x=>card(x,'palma',x.item_type||'series'));
-  page(hero(heroes)+continueWatching()+`<div id="native-sections"></div>`);bindHero(heroes);
+  page(hero(heroes)+`<div id="native-sections"></div>`);bindHero(heroes);
   const container=document.getElementById('native-sections');
   for(const section of orderedSections(list(native.sections))){
     if(!active(token))return;
@@ -182,7 +129,6 @@ async function witcherCatalogue(index,body,token){
   };await fetchPage();
 }
 async function nativeCatalog(view,p,token){
-  if(view==='channels'&&connection.libraryConfigured===false){await liveTV(token);if(active(token))main.querySelector('.page-heading')?.insertAdjacentHTML('afterend','<p class="catalog-hint">القنوات الخاصة بمكتبة البرنامج غير متصلة بالويب حاليًا.</p>');return}
   let current=1,requestVersion=0;const query={limit:'30',sort_by:p.get('sort_by')||'created'};for(const [k,v]of p)if(!['provider','kind','id','area'].includes(k))query[k]=v;
   page(heading(labels[view])+(view==='channels'?'<a href="#/live" class="btn primary">القنوات المفتوحة</a>':'')+`<div id="filters"  class="filters"></div><div id="catalog-results">${skeleton()}</div><div id="catalog-more"></div>`);
   const load=async(reset=false)=>{
@@ -296,13 +242,13 @@ async function loadServers(item,episode,token,prepared){
       watch=list(raw.watch_links).map((x,i)=>({...x,_index:i}));downloads=list(raw.download_links).map((x,i)=>({...x,_index:i}));
     }else{
       const raw=data(await api('palma',episode?'api/anime/episodes/show.php':detailRoutes[item.kind],{id:episode||item.id},controller.signal));
-      watch=(item.kind==='channel'?channelStreams(raw):list(raw.watch_links||raw.watchLinks||raw.streams||raw.sources)).map((x,i)=>({...x,_index:i}));downloads=list(raw.download_links||raw.downloadLinks).map((x,i)=>({...x,_index:i}));
+      watch=list(raw.watch_links||raw.watchLinks||raw.streams||raw.sources).map((x,i)=>({...x,_index:i}));downloads=list(raw.download_links||raw.downloadLinks).map((x,i)=>({...x,_index:i}));
     }
     if(!active(token))return;
     const draw=(values,download=false)=>{
       const sorted=[...values].sort((a,b)=>Number(b.is_abr||0)-Number(a.is_abr||0)||(parseInt(b.quality)||0)-(parseInt(a.quality)||0));let last='';return sorted.map(s=>{
         const quality=s.quality||'متعدد',group=quality!==last?`<h3 class="gold" style="margin-top:22px">${esc(quality)}</h3>`:'';last=quality;
-        return group+`<div class="server-row"><span class="server-number">${String(s._index+1).padStart(2,'0')}</span><div class="server-name"><strong>${esc(first(s,'server_name','name','title')||'سيرفر '+(s._index+1))}</strong><small>${esc([quality,first(s,'size','file_size','stream_type')].filter(Boolean).join(' · '))}</small></div>${button(download?'تنزيل':'مشاهدة',()=>resolveServer(item,episode,s._index,download,controller.signal,s.id),'btn primary',download?'download':'play')}${!download&&item.provider==='witcher'?button('',()=>resolveServer(item,episode,s._index,true,controller.signal),'icon-btn','download'):''}</div>`;
+        return group+`<div class="server-row"><span class="server-number">${String(s._index+1).padStart(2,'0')}</span><div class="server-name"><strong>${esc(first(s,'server_name','name','title')||'سيرفر '+(s._index+1))}</strong><small>${esc([quality,first(s,'size','file_size','stream_type')].filter(Boolean).join(' · '))}</small></div>${button(download?'تنزيل':'مشاهدة',()=>resolveServer(item,episode,s._index,download,controller.signal),'btn primary',download?'download':'play')}${!download&&item.provider==='witcher'?button('',()=>resolveServer(item,episode,s._index,true,controller.signal),'icon-btn','download'):''}</div>`;
       }).join('');
     };
     el.innerHTML=`<section class="section"><div class="section-head"><h2>سيرفرات المشاهدة</h2></div>${watch.length?draw(watch):empty('لا توجد سيرفرات مشاهدة متاحة حاليًا.')}</section>${downloads.length&&item.provider!=='witcher'?`<section class="section"><div class="section-head"><h2>سيرفرات التنزيل</h2></div>${draw(downloads,true)}</section>`:''}`;
@@ -312,12 +258,12 @@ async function loadServers(item,episode,token,prepared){
 async function search(p,token){
   let source=p.get('source')||'all',query=p.get('q')||'',type='series',pageIndex=0,searchVersion=0;
   page(heading('البحث','ابحث في أقسام movieverse وعالم المصادر')+`<form id="search-form" class="search-large"><input name="q" value="${esc(query)}" placeholder="اكتب اسم العمل…" aria-label="اسم العمل" type="search"><button class="btn primary" type="submit">${icon('search')} بحث</button></form><div class="search-tabs chips" id="search-sources"></div><div id="search-results"></div><div id="search-more"></div>`);
-  const sources=[['all','كل المصادر المتاحة'],['palma','movieverse'],['witcher','أنمي ويتشر'],['drama','عالم الدراما']];
+  const sources=[['all','كل المصادر'],['palma','movieverse'],['witcher','أنمي ويتشر'],['drama','عالم الدراما']];
   const drawTabs=()=>{document.getElementById('search-sources').innerHTML=sources.map(([k,t])=>button(t,()=>{source=k;drawTabs();run(true);},'chip '+(source===k?'active':''))).join('');if(source==='palma')document.getElementById('search-sources').innerHTML+=`<select id="search-type" aria-label="نوع المحتوى">${['series','movies','anime','channels','wrestling','actors'].map(v=>`<option value="${v}" ${v===type?'selected':''}>${labels[v]}</option>`).join('')}</select>`;document.getElementById('search-type')?.addEventListener('change',e=>{type=e.target.value;run(true);});};
   const run=async(reset=false)=>{
     if(reset)pageIndex=0;const seq=++searchVersion,target=document.getElementById('search-results'),more=document.getElementById('search-more');if(!query.trim()){target.innerHTML=empty('اكتب اسم العمل للبحث.');more.innerHTML='';return;}
     if(!pageIndex)target.innerHTML='<div class="state"><span class="spinner"></span></div>';more.innerHTML='';
-    const selected=source==='all'?[...(connection.libraryConfigured===false?[]:['palma']),'witcher',...(connection.dramaConfigured===false?[]:['drama'])]:[source];
+    const selected=source==='all'?['palma','witcher','drama']:[source];
     const results=await Promise.allSettled(selected.map(s=>s==='witcher'?api(s,'search',{q:query,index:'series_name_asc',page:pageIndex},controller.signal):s==='palma'&&type==='anime'?api('witcher','search',{q:query,index:'series_name_asc',page:pageIndex},controller.signal):s==='palma'?api(s,nativeRoutes[type],{search:query,page:pageIndex+1,limit:30},controller.signal):api(s,`search/${encodeURIComponent(query)}/${pageIndex}/`,{},controller.signal)));
     if(!active(token)||seq!==searchVersion)return;
     let cards=[],failures=[],hasMore=false;
@@ -330,7 +276,7 @@ async function search(p,token){
 }
 
 function library(view){
-  
+  if(view==='downloads'&&location.protocol==='palma:'){renderDesktopDownloads(document.getElementById('main'),controller.signal);return;}
   const source=new URLSearchParams(location.hash.split('?')[1]).get('source');const libraryTabs=`<nav class="library-tabs chips"><a class="chip" href="${link('favorites',{source})}">المفضلة</a><a class="chip" href="${link('history',{source})}">سجل المشاهدة</a><a class="chip" href="${link('downloads',{source})}">التنزيلات</a></nav>`;
   if(view==='favorites'){const items=readStore('favorites',[]).filter(x=>!source||x.provider===source);page(heading('المفضلة')+libraryTabs+grid(items));return;}
   if(view==='history'){
@@ -340,34 +286,31 @@ function library(view){
   const entries=readStore('downloads',[]);page(heading('التنزيلات','الروابط التي جهزتها للتنزيل')+(entries.length?entries.map(e=>`<div class="download-item">${icon('download')}<div class="download-title"><strong>${esc(e.title)}</strong><small>${e.episode?'الحلقة '+esc(e.episode)+' · ':''}${new Date(e.date).toLocaleDateString('ar')}</small></div>${button('تجهيز الرابط مجددًا',()=>resolveServer(e.item,e.episode,e.index,true,controller.signal),'btn outline')}</div>`).join(''):empty('تظهر هنا الروابط التي تجهزها للتنزيل. الملفات المنزلة تجدها في مجلد التنزيلات على جهازك.')));
 }
 function confirmClear(name,value){modal('مسح البيانات',`<p>هل تريد مسح هذه البيانات المحفوظة على هذا المتصفح؟</p>`,[{text:'إلغاء',run:d=>d.close()},{text:'مسح',primary:true,run:d=>{writeStore(name,value);d.close();navigate();}}]);}
-let installRequest;
-window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installRequest=e});
-window.addEventListener('appinstalled',()=>{installRequest=null;toast('أُضيف movieverse إلى جهازك')});
-async function install(){
-  if(matchMedia('(display-mode: standalone)').matches||navigator.standalone){toast('أنت تستخدم النسخة المثبّتة');return}
-  if(installRequest){const request=installRequest;installRequest=null;await request.prompt();return}
-  modal('تثبيت movieverse',`<p><b>الآيفون والآيباد</b><br>افتح الموقع في Safari، اضغط على زر المشاركة، ثم اختر «إضافة إلى الشاشة الرئيسية».</p><br><p><b>أندرويد والكمبيوتر</b><br>افتح قائمة المتصفح واختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية» إن توفر الخيار.</p>`,[{text:'تم',primary:true,run:d=>d.close()}])
-}
 function settings(){
- const pref=(name,title,help)=>`<div class="setting">${icon('play')}<div class="setting-content"><h3>${title}</h3><p>${help}</p></div><input aria-label="${title}" type="checkbox" data-pref="${name}" ${readStore(name,true)?'checked':''}></div>`;
- page(heading('الإعدادات','movieverse · إصدار الويب 2.4.7')+`<div class="settings-list">
- <div class="setting">${icon('download')}<div class="setting-content"><h3>على الشاشة الرئيسية</h3><p>افتح الموقع مباشرة من جهازك.</p></div>${button('تثبيت',install,'btn primary')}</div>
- <div class="setting">${icon('settings')}<div class="setting-content"><h3>المظهر</h3></div><select aria-label="المظهر" id="theme">${[['dark','ليلي'],['white','فاتح'],['original','أسود']].map(([v,t])=>`<option value="${v}" ${readStore('theme','dark')===v?'selected':''}>${t}</option>`).join('')}</select></div>
- ${pref('auto-resume','متابعة المشاهدة','ابدأ من آخر موضع حفظته على هذا الجهاز.')}
- ${pref('auto-banner','تبديل المختارات تلقائيًا','اعرض عنوانًا جديدًا في الواجهة كل عدة ثوانٍ.')}
- <div class="setting">${icon('heart')}<div class="setting-content"><h3>مكتبتي</h3><p>تبقى المفضلة وسجل المشاهدة محفوظين على هذا المتصفح.</p><div class="chips"><a href="#/favorites" class="chip">المفضلة</a><a href="#/history" class="chip">السجل</a><a href="#/downloads" class="chip">التنزيلات</a></div></div>${button('تصدير',exportLibrary,'btn outline')}</div>
- <div class="setting">${icon('world')}<div class="setting-content"><h3>مصادر المحتوى</h3><p>مكتبة البرنامج · ${connection.libraryConfigured?'مهيّأة':'غير مربوطة بالويب'}</p><p>عالم الدراما · ${connection.dramaConfigured?'مهيّأ':'غير مربوط بالويب'}</p></div><a class="btn outline" href="#/home">تحديث</a></div>
- <div class="setting">${icon('share')}<div class="setting-content"><h3>مشاركة الموقع</h3></div>${button('مشاركة',shareApp,'btn outline')}</div>
- </div>`);
- document.getElementById('theme').onchange=e=>{writeStore('theme',e.target.value);applyTheme()};
- main.querySelectorAll('[data-pref]').forEach(input=>{input.onchange=()=>writeStore(input.dataset.pref,input.checked)});
+  const theme=readStore('theme','dark'),resume=readStore('auto-resume',true),target=readStore('playback-target','auto');
+  page(heading('الإعدادات')+`<div class="settings-list"><div class="setting">${icon('play')}<div class="setting-content"><h3>مشغّل المشاهدة</h3><p>شاهد الفيديو داخل movieverse.</p><select id="playback-target" aria-label="مشغّل المشاهدة">${PLAYER_OPTIONS.map(([id,title])=>`<option value="${id}" ${target===id?'selected':''}>${title}</option>`).join('')}</select><label for="mx-edition">نسخة MX Player على الهاتف</label><select id="mx-edition"><option value="ad">MX Player</option><option value="pro" ${readStore('mx-edition','ad')==='pro'?'selected':''}>MX Player Pro</option></select></div></div><div class="setting"><div class="setting-content"><h3>مظهر التطبيق</h3><p>اختيارات المظهر الموجودة في movieverse</p><div class="theme-options">${[['original','الواجهة الأصلية','#0a0a0a'],['white','الواجهة البيضاء','#ffffff'],['dark','movieverse الداكن','#0c1422']].map(([k,t,c])=>button(t,()=>{writeStore('theme',k);applyTheme();settings();},'theme-option '+(k===theme?'active':'')).replace('>'+esc(t),`><span class="theme-dot" style="background:${c}"></span>${esc(t)}`)).join('')}</div></div></div><div class="setting">${icon('clock')}<div class="setting-content"><h3>متابعة المشاهدة</h3><p>تابع الحلقة من حيث توقفت، حتى بعد إغلاق movieverse.</p></div>${button(resume?'مفعّل':'متوقف',()=>{writeStore('auto-resume',!resume);settings();},'btn '+(resume?'primary':'outline'))}</div><div class="setting">${icon('heart')}<div class="setting-content"><h3>المفضلة والسجل</h3><p>محفوظان على هذا الجهاز. يمكنك تصدير نسخة احتياطية.</p></div>${button('تصدير',exportLibrary,'btn outline','download')}</div><div class="setting">${icon('folder')}<div class="setting-content"><h3>استعادة المفضلة والسجل</h3><p>استيراد نسخة المفضلة وسجل المشاهدة التي صدّرتها من movieverse</p></div><label class="btn outline" for="import-library">استيراد</label><input type="file" id="import-library" accept="application/json" hidden></div><div class="setting">${icon('world')}<div class="setting-content"><h3>حول movieverse</h3><p>movieverse</p></div><img src="/assets/movieverse.png" alt="movieverse" width="65" class="mv-badge"></div></div>`);
+  document.getElementById('playback-target').onchange=e=>writeStore('playback-target',e.target.value);
+  document.getElementById('mx-edition').onchange=e=>writeStore('mx-edition',e.target.value);
+  if(location.protocol==='palma:'){
+    const choice=document.getElementById('playback-target');
+    choice.replaceChildren(new Option('مشغّل movieverse المدمج','browser',true,true));
+    choice.closest('.setting-content').querySelector('p').textContent='المشاهدة داخل movieverse مع الجودة والسرعة وملء الشاشة واستكمال الفيديو.';
+    document.querySelector('label[for="mx-edition"]')?.remove();
+    document.getElementById('mx-edition').remove();
+    document.querySelector('.settings-list a[href="#/player-setup"]')?.remove();
+    const about=[...document.querySelectorAll('.settings-list .setting-content')].find(x=>x.querySelector('h3')?.textContent==='حول movieverse');
+    if(about)about.querySelector('p').textContent='movieverse · Windows';
+    document.querySelector('.settings-list').insertAdjacentHTML('afterbegin',`<div class="setting">${icon('download')}<div class="setting-content"><h3>تحديث movieverse</h3><p>تنزيل أحدث إصدار مع الاحتفاظ ببياناتك.</p></div><a class="btn primary" href="#/updates">فتح التحديثات</a></div>`);
+    fetch('/api/desktop/updates').then(r=>r.json()).then(s=>{if(about?.isConnected&&s.version)about.querySelector('p').textContent='movieverse · '+s.version;}).catch(()=>{});
+  }
+  document.getElementById('import-library').onchange=async e=>{try{const file=e.target.files[0];if(!file||file.size>4*1024*1024)throw Error('ملف النسخة غير صالح.');const j=JSON.parse(await file.text());if(!['movieverse','PALMA VISION WEB'].includes(j.app)||!Array.isArray(j.favorites)||!j.progress||typeof j.progress!=='object'||Array.isArray(j.progress))throw Error('اختر نسخة احتياطية صالحة من movieverse.');const favorites=j.favorites.filter(x=>x&&['palma','witcher','drama'].includes(x.provider)&&typeof x.id==='string').slice(0,250);writeStore('favorites',favorites);const progress=Object.fromEntries(Object.entries(j.progress).filter(([k,v])=>v?.item&&Number.isFinite(v.time)&&typeof v.episode==='string').slice(0,250));writeStore('progress',progress);toast('تم استيراد البيانات.');}catch(err){toast(err.message);}};
 }
 function exportLibrary(){const j={app:'movieverse',version:1,favorites:readStore('favorites',[]),progress:readStore('progress',{})};const url=URL.createObjectURL(new Blob([JSON.stringify(j,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='movieverse-library.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function applyTheme(){document.documentElement.dataset.theme=readStore('theme','dark');}
-function newsHTML(news){return news.length?`<section class="section"><div class="section-head"><h2>أخبار الأنمي</h2></div><div class="news-grid">${news.filter(n=>safeURL(n.url)).map(n=>`<a class="news-card" href="${esc(safeURL(n.url))}" target="_blank" rel="noopener noreferrer">${img(n.image,'')}<div><h3>${esc(n.title)}</h3><small>${n.date?esc(new Date(n.date._seconds?n.date._seconds*1000:n.date).toLocaleDateString('ar')):''}</small></div></a>`).join('')}</div></section>`:'';}
+function newsHTML(news){return news.length?`<section class="section"><div class="section-head"><h2>أخبار الأنمي</h2></div><div class="news-grid">${news.filter(n=>safeURL(n.url)).map(n=>`<a class="news-card" href="${esc(safeURL(n.url))}" target="_blank" rel="noopener noreferrer">${img(n.image,'')}<div><h3>${esc(n.title)}</h3><small>${n.date?esc(new Date(n.date).toLocaleDateString('ar')):''}</small></div></a>`).join('')}</div></section>`:'';}
 async function news(token){page(heading('أخبار الأنمي')+skeleton());try{const j=await api('witcher','home',{},controller.signal);if(active(token))page(heading('أخبار الأنمي')+newsHTML(list(j.news)));}catch(e){if(active(token)&&e.name!=='AbortError')page(errorState(e,()=>navigate(),false));}}
 async function matches(p,token){
-  const date=p.get('date')||new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);page(heading('مباريات اليوم')+`<div class="filters"><input type="date" id="match-date" value="${esc(date)}" aria-label="تاريخ المباريات"></div><div id="matches-body"><span class="spinner"></span></div>`);
+  const date=p.get('date')||new Date().toISOString().slice(0,10);page(heading('مباريات اليوم')+`<div class="filters"><input type="date" id="match-date" value="${esc(date)}" aria-label="تاريخ المباريات"></div><div id="matches-body"><span class="spinner"></span></div>`);
   document.getElementById('match-date').onchange=e=>{location.hash=link('matches',{date:e.target.value});};
   try{const raw=await api('palma','api/matches/',{date},controller.signal);if(!active(token))return;const groups=matchGroups(raw);document.getElementById('matches-body').innerHTML=groups.length?groups.map(group=>`<section class="section"><div class="section-head"><h2>${esc(group.league_name||group.name||group.league?.name||'المباريات')}</h2></div>${list(group.matches).map(m=>matchCard({...m,league_name:m.league_name||group.league_name||group.name})).join('')}</section>`).join(''):empty('لا توجد مباريات في هذا التاريخ.');}catch(e){if(active(token)&&e.name!=='AbortError')document.getElementById('matches-body').innerHTML=errorState(e,()=>navigate());}
 }
@@ -396,8 +339,6 @@ function requestPage(){
 }
 
 async function navigate(){
-  if(document.getElementById('player-dialog').open)closePlayer();
-  document.getElementById('dialog').close();
   controller.abort();controller=new AbortController();generation++;const token=generation;clearInterval(heroTimer);clearTimeout(searchTimer);actions=new Map();
   const raw=location.hash.replace(/^#\/?/,'')||'home',name=raw.split('?')[0],p=new URLSearchParams(raw.split('?')[1]);activeView=name;shell(name);drawer(false);window.scrollTo(0,0);document.title=labels[name]?`${labels[name]} | movieverse`:'movieverse';
   try{
@@ -421,47 +362,27 @@ async function navigate(){
     else page(heading('الصفحة غير موجودة')+`<a class="btn primary" href="#/home">العودة للرئيسية</a>`);
   }catch(e){if(active(token)&&e.name!=='AbortError')page(errorState(e,()=>navigate()));}
 }
-let connection={};
-applyTheme();
-async function boot(){
- try{connection=await fetch('/api/session',{cache:'no-store',signal:AbortSignal.timeout(4500)}).then(r=>r.json())}catch{}
- window.addEventListener('hashchange',navigate);navigate();
- if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).catch(()=>{});
-}
-boot();
+applyTheme();window.addEventListener('hashchange',navigate);navigate();
 
-function continueWatching(){
- const seen=new Set();
- const items=Object.values(readStore('progress',{})).sort((a,b)=>b.updated-a.updated).filter(x=>{
-   if(!x.item||x.time<10||x.duration&&x.time>=x.duration-10||seen.has(keyOf(x.item)))return false;
-   seen.add(keyOf(x.item));return true
- }).slice(0,10).map(x=>({...x.item,episodeId:x.episode}));
- return rail('أكمل المشاهدة',items,'#/history');
-}
-function channelsList(channels){
- return channels.map((r,i)=>({...r,title:r.name,provider:'openTV',kind:'channel',tone:[208,256,170,225,342,195][i%6]}));
-}
+import {openPlayer as openLive} from './playback.js';
 async function alternativeHome(token,reason){
- let j={},channels=[],offline=false;
- const [anime,tv]=await Promise.allSettled([api('witcher','home',{},controller.signal),fetch('/live.json',{signal:controller.signal}).then(r=>r.json())]);
+ page(`<div class="alt-home"><div class="skeleton hero"></div><a class="btn primary" href="#/live">القنوات المفتوحة</a></div>`);
+ let j;
+ try{j=await api('witcher','home',{},controller.signal)}catch{j={}}
  if(!active(token))return;
- if(anime.status==='fulfilled'){j=anime.value;writeStore('anime-home',j)}else{j=readStore('anime-home',{});offline=true}
- if(tv.status==='fulfilled')channels=channelsList(tv.value.channels);
  const heroes=list(j.hero).map(x=>card(x,'witcher','anime'));
- const rails=animeSections.map(([key,title,index])=>rail(title,list(j[key]).map(x=>card(x,'witcher','anime')),link('anime',{index})));
- const television=rail('القنوات المفتوحة',channels.slice(0,10),'#/live');
- const notice=`<div class="mv-note"><span>${esc(reason.message)}${offline?' · تعذر تحديث الأنمي الآن.':''}</span>${button('إعادة الاتصال',()=>location.reload(),'btn outline','refresh')}</div>`;
- page((heroes.length?hero(heroes):'<div class="nohero"></div>')+continueWatching()+rails[0]+television+notice+rails.slice(1).join(''));
+ const rails=animeSections.map(([key,title,index])=>rail(title,list(j[key]).map(x=>card(x,'witcher','anime')),link('anime',{index}))).join('');
+ page(hero(heroes)+`<section class="web-strip ${heroes.length?'':'nohero'}"><div><h2>القنوات المفتوحة</h2><span>رياضة · أخبار · وثائقيات · أطفال</span></div><a class="btn primary" href="#/live">${icon('channel')} شاهد الآن</a></section>`+rails+`<div class="mv-note">${esc(reason.message)} ${button('إعادة الاتصال',()=>navigate(),'btn outline','refresh')}</div>`);
  bindHero(heroes);
 }
 function tvCard(item){
  const fav=favorite(item);
- return `<article class="tv-card" style="--tone:${Number(item.tone)||200}"><button class="tv-play" data-action="${action(()=>resolveServer(item,'',0,false,controller.signal))}"><small dir="ltr">${esc(item.english)}</small><strong>${esc(item.title)}</strong><span>${icon('play')} ${esc(item.category)}</span></button><button class="tv-like" aria-label="المفضلة" aria-pressed="${fav}" data-action="${action(e=>{const on=toggleFavorite(item);e.target.closest('button').setAttribute('aria-pressed',String(on));if(activeView==='favorites')library('favorites')})}">${icon('heart')}</button></article>`;
+ return `<article class="tv-card" style="--tone:${Number(item.tone)||200}"><button class="tv-play" data-action="${action(()=>openLive({type:'hls',url:item.streams[0].url,live:true,name:item.title},item))}"><small dir="ltr">${esc(item.english)}</small><strong>${esc(item.title)}</strong><span>${icon('play')} ${esc(item.category)}</span></button><button class="tv-like" aria-label="المفضلة" aria-pressed="${fav}" data-action="${action(e=>{const on=toggleFavorite(item);e.target.closest('button').setAttribute('aria-pressed',String(on));if(activeView==='favorites')library('favorites')})}">${icon('heart')}</button></article>`;
 }
 async function liveTV(token){
  const d=await fetch('/live.json',{signal:controller.signal}).then(r=>r.json());
  if(!active(token))return;
- const rows=channelsList(d.channels);
+ const rows=d.channels.map((r,i)=>({...r,title:r.name,provider:'openTV',kind:'channel',tone:[201,232,165,266,339,218][i%6]}));
  page(heading('القنوات المفتوحة')+`<input id="tv-find" type="search" placeholder="ابحث عن قناة" aria-label="ابحث عن قناة"><nav id="tv-cats" class="chips"></nav><div id="tv-grid"></div>`);
  const field=document.querySelector('#tv-find'),nav=document.querySelector('#tv-cats'),grid=document.querySelector('#tv-grid');
  const cards=rows.map(tvCard);let cat='الكل';
