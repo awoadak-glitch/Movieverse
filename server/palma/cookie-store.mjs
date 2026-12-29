@@ -34,7 +34,7 @@ function parseCookies(header = '') {
   return out;
 }
 
-function compactIdentity(identity) {
+export function compactIdentity(identity) {
   if (!identity?.device_id || !identity?.private_key) return null;
   const der = crypto.createPrivateKey(identity.private_key).export({ type: 'pkcs8', format: 'der' }).toString('base64');
   return {
@@ -48,8 +48,20 @@ function compactIdentity(identity) {
   };
 }
 
-function expandIdentity(compact) {
-  if (!compact?.d || !compact?.k) return null;
+export function expandIdentity(compact) {
+  if (!compact || typeof compact !== 'object') return null;
+  if (compact.device_id && compact.private_key) {
+    return {
+      device_id: compact.device_id,
+      private_key: compact.private_key,
+      ...(compact.device_secret ? { device_secret: compact.device_secret } : {}),
+      ...(compact.hot_token ? { hot_token: compact.hot_token } : {}),
+      ...(compact.hot_exp ? { hot_exp: compact.hot_exp } : {}),
+      ...(compact.hot_ttl ? { hot_ttl: compact.hot_ttl } : {}),
+      ...(compact.trust !== undefined ? { trust: compact.trust } : {}),
+    };
+  }
+  if (!compact.d || !compact.k) return null;
   const key = crypto.createPrivateKey({ key: Buffer.from(compact.k, 'base64'), format: 'der', type: 'pkcs8' });
   return {
     device_id: compact.d,
@@ -60,6 +72,23 @@ function expandIdentity(compact) {
     ...(compact.l ? { hot_ttl: compact.l } : {}),
     ...(compact.r !== undefined ? { trust: compact.r } : {}),
   };
+}
+
+export function encodeIdentityEnv(identity) {
+  const compact = compactIdentity(identity);
+  if (!compact) return '';
+  return Buffer.from(JSON.stringify(compact), 'utf8').toString('base64');
+}
+
+export function parseIdentityEnv(raw = process.env.PALMA_IDENTITY_JSON) {
+  const text = String(raw || '').trim();
+  if (!text) return null;
+  try {
+    const jsonText = text.startsWith('{') ? text : Buffer.from(text, 'base64').toString('utf8');
+    return expandIdentity(JSON.parse(jsonText));
+  } catch {
+    return null;
+  }
 }
 
 export function sealIdentity(identity) {

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { params, json, fail, fetchJSON, SourceError } from '../server/http.js';
 import {PalmaClient, PalmaAPIError, APP_PROFILE} from '../server/palma/client.mjs';
 import {normalizeImages} from '../server/palma/images.mjs';
-import {createCookieIdentityStore, IDENTITY_COOKIE} from '../server/palma/cookie-store.mjs';
+import {createCookieIdentityStore, IDENTITY_COOKIE, parseIdentityEnv} from '../server/palma/cookie-store.mjs';
 
 const contract = JSON.parse(readFileSync(new URL('../server/contracts.json', import.meta.url)));
 const routes = new Set(contract.routes.map(r => r.route).filter(r => !/check-update|app\//.test(r)));
@@ -15,6 +15,23 @@ function palmaProfile(){
 }
 
 function getPalmaClient(req, res){
+  const preRegistered = parseIdentityEnv(process.env.PALMA_IDENTITY_JSON);
+  if(preRegistered){
+    const config=JSON.stringify([process.env.PALMA_API_BASE,process.env.PALMA_CERT_SHA256,process.env.PALMA_APP_VERSION,process.env.PALMA_IDENTITY_JSON]);
+    if(!palmaClient||palmaConfig!==config){
+      let memState = { identity: preRegistered, ...(sharedDomains ? { domains: sharedDomains } : {}) };
+      palmaClient=new PalmaClient({
+        base:process.env.PALMA_API_BASE,
+        profile:palmaProfile(),
+        stateStore:{
+          async load(){ return memState; },
+          async save(state){ memState = state; if(state?.domains?.origins?.length) sharedDomains = state.domains; },
+        },
+      });
+      palmaConfig=config;
+    }
+    return palmaClient;
+  }
   if(req && res){
     const cookieStore = createCookieIdentityStore(req, res);
     const stateStore = {
@@ -103,7 +120,8 @@ export default async function handler(req, res) {
   try {
     const p = params(req), provider = p.get('provider') || 'palma', route = p.get('route') || 'api/v2/home.php';
     if (!validateRoute(provider, route)) throw new SourceError('مسار محتوى غير صالح.', 400);
-    const hasIdentityCookie = provider !== 'palma' || String(req.headers?.cookie || '').includes(`${IDENTITY_COOKIE}=`);
+    const hasEnvIdentity = Boolean(process.env.PALMA_IDENTITY_JSON);
+    const hasIdentityCookie = hasEnvIdentity || provider !== 'palma' || String(req.headers?.cookie || '').includes(`${IDENTITY_COOKIE}=`);
     const key = p.toString(), hit = cache.get(key), live = /watch_links|download_links|servers|matches|show\.php/.test(route) || !hasIdentityCookie;
     let data;
     if (!live && hit && hit.time > Date.now() - 45000) data = hit.data;

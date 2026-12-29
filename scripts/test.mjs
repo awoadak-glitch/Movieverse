@@ -5,7 +5,7 @@ import {createResolver} from '../api/resolve.js';
 import {validateRoute} from '../api/catalog.js';
 import {ticket,unticket} from '../server/http.js';
 import {rewriteHLS} from '../server/media.js';
-import {createCookieIdentityStore,IDENTITY_COOKIE,openIdentity} from '../server/palma/cookie-store.mjs';
+import {createCookieIdentityStore,IDENTITY_COOKIE,openIdentity,encodeIdentityEnv,parseIdentityEnv} from '../server/palma/cookie-store.mjs';
 import {readFileSync} from 'node:fs';
 for(const [kind,episode,expected] of [['movie','','movie'],['series','45','episode'],['channel','','channel'],['wrestling','','wrestling']]){
  test('Playback selection '+kind,async()=>{
@@ -41,4 +41,15 @@ test('Browser cookie identity store',async()=>{
  assert.equal(loaded.identity.device_secret,identity.device_secret);
  assert.equal(loaded.identity.hot_token,identity.hot_token);
  assert.equal(openIdentity('v1.tampered.data.tag'),null);
+});
+test('PALMA_IDENTITY_JSON env encoding',()=>{
+ const {privateKey}=crypto.generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+ const identity={device_id:crypto.randomUUID(),private_key:privateKey.export({type:'pkcs8',format:'pem'}),device_secret:'c'.repeat(64),hot_token:'d'.repeat(64),hot_exp:Math.floor(Date.now()/1000)+3600,hot_ttl:3600,trust:'ok'};
+ const encoded=encodeIdentityEnv(identity);
+ assert.ok(encoded && !encoded.includes('\n'));
+ const parsed=parseIdentityEnv(encoded);
+ assert.equal(parsed.device_id,identity.device_id);
+ assert.equal(parsed.device_secret,identity.device_secret);
+ assert.equal(parsed.hot_token,identity.hot_token);
+ assert.equal(parseIdentityEnv(JSON.stringify(identity)).device_id,identity.device_id);
 });
