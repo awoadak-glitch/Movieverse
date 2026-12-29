@@ -1,18 +1,26 @@
-const rev='movieverse-web-247.1';
-const assets=new Set(['/', '/index.html', '/app.js', '/lib.js','/player.js','/playback.js','/content-details.js','/palma-content.js','/channel-quality.js','/native-icons.js','/navigation.js','/style.css','/web.css','/native-layout.css','/player.css','/content-details.css','/assets/movieverse.png','/assets/cairo-bold.ttf','/assets/cairo-regular.ttf','/assets/hls.min.js','/assets/mpegts.min.js','/assets/dash.all.min.js','/live.json','/manifest.webmanifest']);
-self.addEventListener('install',event=>event.waitUntil(caches.open(rev).then(cache=>cache.addAll([...assets])).then(()=>self.skipWaiting())));
+const version='movieverse-web-pwa-20261228-1';
+const shell=new Set(['/','/app.js','/pwa.js','/channel-quality.js','/channel-web.js','/lib.js','/player.js','/playback.js','/navigation.js','/palma-content.js','/content-details.js','/native-icons.js','/external-player.js','/desktop-updates.js','/desktop-downloads.js','/style.css','/web.css','/native-layout.css','/player.css','/content-details.css','/desktop-updates.css','/manifest.webmanifest','/assets/movieverse.png','/assets/cairo-bold.ttf','/assets/cairo-regular.ttf','/assets/hls.min.js','/assets/mpegts.min.js','/assets/dash.all.min.js','/live.json']);
+self.addEventListener('install',event=>event.waitUntil((async()=>{
+  const cache=await caches.open(version);
+  await cache.addAll(Array.from(shell,p=>new Request(p,{cache:'reload'})));
+  await self.skipWaiting();
+})()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
- for(const key of await caches.keys())if(key.startsWith('movieverse-web-')&&key!==rev)await caches.delete(key);
- await self.clients.claim();
+  for(const name of await caches.keys())if(name.startsWith('movieverse-web-')&&name!==version)await caches.delete(name);
+  await self.clients.claim();
 })()));
 self.addEventListener('fetch',event=>{
- const url=new URL(event.request.url);
- if(event.request.method!=='GET'||url.origin!==location.origin||!assets.has(url.pathname)||url.search)return;
- event.respondWith((async()=>{
-   const cache=await caches.open(rev);
-   if(event.request.mode==='navigate'){
-     try{const fresh=await fetch(event.request);if(fresh.ok)return fresh}catch{}
-   }
-   return (await cache.match(event.request))||fetch(event.request);
- })());
+  const req=event.request,url=new URL(req.url);
+  if(req.method!=='GET'||url.origin!==location.origin||url.search||!shell.has(url.pathname))return;
+  event.respondWith((async()=>{
+    const cache=await caches.open(version);
+    try{
+      const res=await fetch(req);
+      if(res.ok&&!res.redirected){
+        await cache.put(req,res.clone()).catch(()=>{});
+        return res;
+      }
+      return (await cache.match(req))||res;
+    }catch{return (await cache.match(req))||Response.error()}
+  })());
 });

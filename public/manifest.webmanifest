@@ -15,5 +15,20 @@
       "sizes": "384x384",
       "type": "image/png"
     }
+  ],
+  "id": "/",
+  "shortcuts": [
+    {
+      "name": "البحث",
+      "url": "/#/search"
+    },
+    {
+      "name": "القنوات المفتوحة",
+      "url": "/#/live"
+    },
+    {
+      "name": "المفضلة",
+      "url": "/#/favorites"
+    }
   ]
 }

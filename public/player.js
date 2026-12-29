@@ -1,19 +1,20 @@
+import {webMedia} from './channel-web.js';
 import {icon,esc,modal,toast,readStore,writeStore} from './lib.js';
 import {playbackTarget,mxPlayerLink,awrPlayerLink} from './external-player.js';
 import {startDesktopDownload} from './desktop-downloads.js';
 import {openPlayer} from './playback.js';
 export {openPlayer,closePlayer} from './playback.js';
 
-export async function resolveServer(item,episode,index,download=false,signal){
+export async function resolveServer(item,episode,index,download=false,signal,rows=[]){
   if(download&&location.protocol==='palma:')return startDesktopDownload(item,episode,index);
   const waiting=modal(download?'تجهيز التنزيل':'تجهيز المشاهدة',`<p>جاري تجهيز رابط السيرفر…</p><span class="spinner"></span>`);
   const controller=new AbortController();const abort=()=>controller.abort();signal?.addEventListener('abort',abort,{once:true});
   waiting.addEventListener('close',abort,{once:true});
   try{
-    const target=location.protocol==='palma:'?'browser':playbackTarget(readStore('playback-target','auto'),navigator.userAgent);
+    const target=location.protocol==='palma:'||item.kind==='channel'||navigator.standalone||/iPad|iPhone|iPod/.test(navigator.userAgent)?'browser':playbackTarget(readStore('playback-target','auto'),navigator.userAgent);
     const q=new URLSearchParams({provider:item.provider,kind:item.kind,id:item.id,episode,index:String(index),download:download?'1':'0',match_id:item.matchId||'',target:target==='browser'?'web':'external'});
-    const response=await fetch(`/api/resolve?${q}`,{signal:controller.signal}),media=await response.json();
-    if(!response.ok||media.error)throw Error(media.error||'تعذر تجهيز الرابط.');
+    const media=await webMedia(q,rows,controller.signal);
+    if(controller.signal.aborted)return;
     waiting.removeEventListener('close',abort);waiting.close();
     if(download){
       const values=readStore('downloads',[]);values.unshift({title:item.title,episode,date:Date.now(),item,index});writeStore('downloads',values.slice(0,100));

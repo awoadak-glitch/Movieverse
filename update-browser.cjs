@@ -1,0 +1,10 @@
+const fs=require('node:fs'),path=require('node:path');
+const files=['app.js','channel-quality.js','channel-web.js','index.html','manifest.webmanifest','playback.js','player.js','pwa.js','sw.js','web.css'];
+const root=process.cwd(),src=__dirname,folder=path.join(root,'public');
+if(src===root||!fs.existsSync(path.join(root,'api','catalog.js'))||!fs.existsSync(path.join(folder,'app.js')))throw Error('Run from the existing web project and point Node to the extracted update script.');
+const backup=path.join(root,'backup-browser-'+Date.now());
+for(const file of files)if(!fs.statSync(path.join(src,'public',file)).isFile())throw Error('Missing '+file);
+fs.mkdirSync(backup);
+for(const file of files)if(fs.existsSync(path.join(folder,file)))fs.copyFileSync(path.join(folder,file),path.join(backup,file));
+for(const file of files)fs.copyFileSync(path.join(src,'public',file),path.join(folder,file));
+console.log('Browser update complete. Previous files saved at '+backup);
